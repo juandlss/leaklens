@@ -1,0 +1,6 @@
+{
+    "$schema": "https://antigravity.google/schemas/v1/plugin.json",
+    "name": "leaklens",
+    "version": "1.0.0",
+    "description": "Deterministic ML data leakage static analyzer, commit guardrails, and DuckDB split drift inspector."
+}
