@@ -140,6 +140,7 @@ def loadNotebook(path: str | Path) -> tuple[list[SourceUnit], list[ScanError]]:
                         cellIndex=index,
                     )
                 )
+                continue
             if cell.get("cell_type") != "code":
                 continue
 
