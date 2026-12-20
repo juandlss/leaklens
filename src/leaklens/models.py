@@ -14,50 +14,50 @@ class Severity(StrEnum):
 
     @property
     def rank(self) -> int:
-        SeverityRanking = {
+        severity_ranking = {
             Severity.LOW: 1,
             Severity.MEDIUM: 2,
             Severity.HIGH: 3,
             Severity.CRITICAL: 4,
         }
-        return SeverityRanking[self]
+        return severity_ranking[self]
 
     @property
-    def isBlocking(self) -> bool:
+    def is_blocking(self) -> bool:
         return self.rank >= Severity.HIGH.rank
 
 
 @dataclass(frozen=True, slots=True)
 class LineSelection:
-    startLine: int
-    endLine: int
+    start_line: int
+    end_line: int
 
-    startColumnOffset: int | None = None
-    endColumnOffset: int | None = None
+    start_column_offset: int | None = None
+    end_column_offset: int | None = None
 
     def __post_init__(self) -> None:
-        if self.startLine < 1:
+        if self.start_line < 1:
             raise ValueError("Start line is less than 1")
-        elif self.endLine < self.startLine:
+        elif self.end_line < self.start_line:
             raise ValueError("End line is less than start line")
 
-        if self.startColumnOffset is not None and self.startColumnOffset < 0:
+        if self.start_column_offset is not None and self.start_column_offset < 0:
             raise ValueError("Start column offset is negative")
-        if self.endColumnOffset is not None and self.endColumnOffset < 0:
+        if self.end_column_offset is not None and self.end_column_offset < 0:
             raise ValueError("End column offset is negative")
 
         if (
-            self.startColumnOffset is not None
-            and self.endColumnOffset is not None
-            and self.startLine == self.endLine
-            and self.endColumnOffset < self.startColumnOffset
+            self.start_column_offset is not None
+            and self.end_column_offset is not None
+            and self.start_line == self.end_line
+            and self.end_column_offset < self.start_column_offset
         ):
             raise ValueError("End column is less than start column")
 
     def __str__(self) -> str:
-        if self.startLine == self.endLine:
-            return f"L{self.startLine}"
-        return f"L{self.startLine}-L{self.endLine}"
+        if self.start_line == self.end_line:
+            return f"L{self.start_line}"
+        return f"L{self.start_line}-L{self.end_line}"
 
 
 @dataclass(frozen=True, slots=True)
@@ -65,34 +65,34 @@ class SourceUnit:
     path: str
     source: str
 
-    cellIndex: int | None = None
-    cellId: str | None = None
+    cell_index: int | None = None
+    cell_id: str | None = None
 
     def __post_init__(self) -> None:
         if not self.path.strip():
             raise ValueError("Empty path")
-        if self.cellIndex is not None and self.cellIndex < 0:
+        if self.cell_index is not None and self.cell_index < 0:
             raise ValueError("Cell index is negative")
 
     @property
-    def isNotebook(self) -> bool:
-        return self.cellIndex is not None
+    def is_notebook(self) -> bool:
+        return self.cell_index is not None
 
 
 @dataclass(frozen=True, slots=True)
 class Finding:
-    ruleId: str
+    rule_id: str
     severity: Severity
     path: str
     selection: LineSelection
     message: str
     remediation: str
 
-    cellIndex: int | None = None
+    cell_index: int | None = None
     snippet: str | None = None
 
     def __post_init__(self) -> None:
-        if not self.ruleId.strip():
+        if not self.rule_id.strip():
             raise ValueError("Rule is empty")
         if not self.path.strip():
             raise ValueError("Path is empty")
@@ -100,36 +100,48 @@ class Finding:
             raise ValueError("Message is empty")
         if not self.remediation.strip():
             raise ValueError("Remediation is empty")
-        if self.cellIndex is not None and self.cellIndex < 0:
+        if self.cell_index is not None and self.cell_index < 0:
             raise ValueError("Cell index is negative")
 
     @property
-    def sortKey(self) -> tuple[str, int, int, str]:
-        if self.cellIndex is not None:
-            return self.path, self.cellIndex, self.selection.startLine, self.ruleId
+    def sort_key(self) -> tuple[int, str, int, int, str]:
+        if self.cell_index is not None:
+            return (
+                -self.severity.rank,
+                self.path,
+                self.cell_index,
+                self.selection.start_line,
+                self.rule_id,
+            )
         else:
-            return self.path, -1, self.selection.startLine, self.ruleId
+            return (
+                -self.severity.rank,
+                self.path,
+                -1,
+                self.selection.start_line,
+                self.rule_id,
+            )
 
 
 @dataclass(frozen=True, slots=True)
 class ScanError:
     path: str
-    errorType: str
+    error_type: str
     message: str
 
     line: int | None = None
-    cellIndex: int | None = None
+    cell_index: int | None = None
 
     def __post_init__(self) -> None:
         if not self.path.strip():
             raise ValueError("Path is empty")
-        if not self.errorType.strip():
+        if not self.error_type.strip():
             raise ValueError("Error type is empty")
         if not self.message.strip():
             raise ValueError("Message is empty")
         if self.line is not None and self.line < 1:
             raise ValueError("Not a valid line")
-        if self.cellIndex is not None and self.cellIndex < 0:
+        if self.cell_index is not None and self.cell_index < 0:
             raise ValueError("Cell index is negative")
 
 
@@ -137,33 +149,41 @@ class ScanError:
 class ScanReport:
     findings: list[Finding] = field(default_factory=list)
     errors: list[ScanError] = field(default_factory=list)
-    filesScanned: int = 0
+    files_scanned: int = 0
 
     def __post_init__(self) -> None:
-        if self.filesScanned < 0:
+        if self.files_scanned < 0:
             raise ValueError("Files can't be negative")
 
     @property
-    def hasBlockingFindings(self) -> bool:
-        return any(f.severity.isBlocking for f in self.findings)
+    def has_blocking_findings(self) -> bool:
+        return any(f.severity.is_blocking for f in self.findings)
 
     @property
-    def hasErrors(self) -> bool:
+    def has_errors(self) -> bool:
         return bool(self.errors)
 
     @property
-    def sortedFindings(self) -> list[Finding]:
-        return sorted(self.findings, key=lambda f: f.sortKey)
+    def sorted_findings(self) -> list[Finding]:
+        return sorted(self.findings, key=lambda f: f.sort_key)
 
     @property
-    def countsBySeverity(self) -> dict[Severity, int]:
+    def counts_by_severity(self) -> dict[Severity, int]:
         counts = {sev: 0 for sev in Severity}
         for finding in self.findings:
             counts[finding.severity] += 1
         return counts
 
-    def toDict(self) -> dict[str, Any]:
-        return asdict(self)
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "findings": [asdict(f) for f in self.sorted_findings],
+            "errors": [asdict(e) for e in self.errors],
+            "files_scanned": self.files_scanned,
+            "has_blocking_findings": self.has_blocking_findings,
+            "counts_by_severity": {
+                sev.value: count for sev, count in self.counts_by_severity.items()
+            },
+        }
 
-    def toJson(self, indent: int | None = 2) -> str:
-        return json.dumps(self.toDict(), indent=indent)
+    def to_json(self, indent: int | None = 2) -> str:
+        return json.dumps(self.to_dict(), indent=indent)
